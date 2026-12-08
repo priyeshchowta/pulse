@@ -20,6 +20,18 @@ describe("getTrendView", () => {
     }
   });
 
+  it("every metric builds in M and 6M too, with bars inside the window (#33: 6M crashed on sleep)", async () => {
+    for (const key of Object.keys(TREND_VIEW) as TrendViewKey[]) {
+      if (!isTrendViewKey(key)) continue;
+      for (const range of ["m", "6m"] as const) {
+        const vm = await getTrendView(key, dayAt(150), range, 0, ctxFor(db));
+        expect(vm.bars.length, `${key} ${range}`).toBeGreaterThan(0);
+        expect(vm.to, `${key} ${range}`).toBe(dayAt(150));
+        expect(vm.verdict, `${key} ${range}`).toMatch(/\.$/);
+      }
+    }
+  });
+
   it("VO2 max and lean body mass are a Health pair of line charts with a typical range", async () => {
     const vo2 = await getTrendView("vo2max", dayAt(150), "m", 0, ctxFor(db));
     expect(vo2.options.map((o) => o.key)).toEqual(["vo2max", "lean_mass"]);

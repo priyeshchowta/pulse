@@ -191,6 +191,8 @@ function Chart({ hr, variant }: { hr: HrSeries; variant: "day" | "activity" }) {
           {hr.now && <ReferenceLine x={hr.now} stroke="var(--chart-cursor)" strokeDasharray="4 4" ifOverflow="hidden" />}
           <ChartTooltip
             isAnimationActive={false}
+            // Pinned to the top edge: it follows the finger sideways but never sits over the line being scrubbed (#93).
+            position={{ y: 0 }}
             cursor={LINE_CURSOR}
             content={
               <ChartTooltipContent
