@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
 import { ReasonPlaceholder } from "@/components/metrics/ReasonPlaceholder"
+import { useFocusedZone } from "./zoneFocus"
 import { AXIS, BandGradient, bandPaint, ChartFigure, FadeGradient, GlowDot, GRID, LINE_CURSOR, TOOLTIP_CLASS, TooltipLine, useSeriesAnimation, type Band } from "./ChartFrame"
 
 /** A marked stretch on an intraday chart. `label` is the short name: "Run", "Ride", "Strength", "Sleep", "Nap". */
@@ -128,6 +129,7 @@ function Chart({ hr, variant }: { hr: HrSeries; variant: "day" | "activity" }) {
   const tz = useOptionalShellCalendar()?.timeZone
   const at = useClock()
   const anim = useSeriesAnimation()
+  const focusedZone = useFocusedZone()
   const id = React.useId().replace(/:/g, "")
   const first = hr.points[0]?.t ?? 0
   const last = hr.points.at(-1)?.t ?? 0
@@ -148,6 +150,7 @@ function Chart({ hr, variant }: { hr: HrSeries; variant: "day" | "activity" }) {
   const hotTop = hot.length ? Math.max(...hot) : 0
   const hotBottom = hot.length ? Math.min(...hot) : 0
   const bands = zoneBands(hr.zones ?? [])
+  const focused = hr.zones?.find((z) => z.zone === focusedZone)
   // An activity marks its start and end with dashed lines and bold times under them (activity-weightlifting-detail-top, activity-running-detail-top).
   const workout = variant === "activity" ? workouts[0] : undefined
 
@@ -164,6 +167,7 @@ function Chart({ hr, variant }: { hr: HrSeries; variant: "day" | "activity" }) {
           <CartesianGrid {...GRID} />
           {variant === "day" && spanAreas(hr.spans)}
           {variant === "day" && zoneStrips(hr.zones, domain)}
+          {focused && <ReferenceArea y1={Math.max(focused.min, domain[0])} y2={Math.min(focused.max, domain[1])} fill={DATA_COLORS[ZONE_COLOR[focused.zone] ?? "strain"].css} fillOpacity={0.18} ifOverflow="hidden" />}
           {workout &&
             [workout.start, workout.end].map((x) => (
               <ReferenceLine

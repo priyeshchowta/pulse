@@ -6,6 +6,7 @@ import { clock, dayLabel, formatValue } from "@/lib/format"
 import { dayHref } from "@/lib/url"
 import { IntradayHrChart } from "@/components/charts/IntradayHrChart"
 import { ZoneBars } from "@/components/charts/ZoneBars"
+import { ZoneFocusProvider } from "@/components/charts/zoneFocus"
 import { ACTIVITY_ICON } from "@/components/metrics/activityIcon"
 import { InsightCard } from "@/components/metrics/InsightCard"
 import { KeyStatRow } from "@/components/metrics/KeyStatRow"
@@ -62,6 +63,7 @@ export default async function ActivityPage({ params }: PageProps<"/activity/[id]
             <ReasonPlaceholder reason={vm.hr.reason} size="md" copy={noHrCopy(vm.hr.reason)} />
           </Card>
         ) : (
+          <ZoneFocusProvider>
           <div className="space-y-6">
             <section aria-labelledby="hr-title">
               <h2 id="hr-title" className="sr-only">
@@ -76,6 +78,7 @@ export default async function ActivityPage({ params }: PageProps<"/activity/[id]
               <ZoneBars variant="rows" data={vm.zones} note={vm.zoneNote} noteLink={{ label: "View heart-rate settings", href: HR_SETTINGS }} emptyCopy="No heart-rate zones for this activity." />
             </section>
           </div>
+          </ZoneFocusProvider>
         )
       }
       secondary={[

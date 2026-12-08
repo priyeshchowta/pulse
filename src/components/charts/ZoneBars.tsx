@@ -7,6 +7,7 @@ import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/shells/EmptyState"
 import { MetricState } from "@/components/shells/MetricState"
 import { LABEL } from "@/components/metrics/primitives"
+import { ZoneRowItem } from "./zoneFocus"
 
 /** `zone` 0-5 orders the rows (0 is time under Zone 1: `min` 0, `max` the bpm below Zone 1); `label` names it ("Zone 1"). */
 export type ZoneRow = {
@@ -89,9 +90,10 @@ function Rows({ zones, note, noteLink }: { zones: ZoneRow[]; note?: string; note
           const minutes = Math.floor(t / 60)
           const color = ZONE_COLOR[z.zone] ? DATA_COLORS[ZONE_COLOR[z.zone]] : null
           return (
-            <li
+            <ZoneRowItem
               key={z.zone}
-              aria-label={`${z.label} zone, ${spoken}, ${durationWords(minutes)}, ${sh === "<1%" ? "under 1 percent" : sh.replace("%", " percent")}`}
+              zone={z.zone}
+              label={`${z.label} zone, ${spoken}, ${durationWords(minutes)}, ${sh === "<1%" ? "under 1 percent" : sh.replace("%", " percent")}`}
               className={cn("flex flex-1 flex-col justify-center gap-2 rounded-lg bg-secondary px-3 py-2.5", !z.seconds && "opacity-40")}
             >
               <div aria-hidden className="flex items-baseline gap-2">
@@ -114,7 +116,7 @@ function Rows({ zones, note, noteLink }: { zones: ZoneRow[]; note?: string; note
                   />
                 )}
               </div>
-            </li>
+            </ZoneRowItem>
           )
         })}
       </ul>
