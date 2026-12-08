@@ -24,8 +24,9 @@ import type { StrainTarget } from "@/core/algorithms/strainTarget";
  * no longer from Google's PEAK zone (a flat 220), so zones and Strain use the person's own or Tanaka's.
  * 10: each Healthspan factor keeps its 30-day mean beside the 6-month one (health-whoop-age-sleep-factors's two markers).
  * 11: a session that mostly overlaps the day's main sleep is a duplicate, not a nap.
+ * 12: duplicate exercise records count once in both scoring stages.
  */
-export const SCORING_VERSION = 11;
+export const SCORING_VERSION = 12;
 
 export type PipelineOptions = {
   /** Whose data: every read and write is scoped to this user. */
