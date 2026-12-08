@@ -4,7 +4,7 @@ import type { Db } from "../db";
 import { dailyMetrics, dailyValues, healthRecords } from "../db/schema";
 import { SEED_DAYS } from "../sources/seed/scenario";
 import { copyDb, ctxFor, dayAt, seeded, USER } from "../testing";
-import { getHealthspan, getMonitor } from "./health";
+import { getHealthspan, getMonitor, isFavourable } from "./health";
 
 let db: Db;
 beforeAll(async () => {
@@ -82,5 +82,21 @@ describe("getHealthspan factors", () => {
       vo2max: "/trend/vo2max",
       leanMass: "/trend/lean_mass",
     });
+  });
+});
+
+describe("isFavourable (#99: better than usual is not a concern)", () => {
+  it("treats high HRV and low resting HR or respiratory rate as favourable", () => {
+    expect(isFavourable("hrv", "high")).toBe(true);
+    expect(isFavourable("restingHr", "low")).toBe(true);
+    expect(isFavourable("resp", "low")).toBe(true);
+  });
+  it("keeps the opposite directions, SpO2 and skin temperature as concerns", () => {
+    expect(isFavourable("hrv", "low")).toBe(false);
+    expect(isFavourable("restingHr", "high")).toBe(false);
+    expect(isFavourable("resp", "high")).toBe(false);
+    expect(isFavourable("spo2", "low")).toBe(false);
+    expect(isFavourable("skinTempDev", "high")).toBe(false);
+    expect(isFavourable("skinTempDev", "low")).toBe(false);
   });
 });

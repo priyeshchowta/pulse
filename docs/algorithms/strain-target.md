@@ -88,3 +88,10 @@ All of these are tests.
 - Gabbett TJ. The training–injury prevention paradox: should athletes be training smarter and harder? *Br J Sports Med* 2016;50(5):273–280. doi:10.1136/bjsports-2015-095788 (ACWR 0.8–1.3 "sweet spot").
 - noop (`ryanbr/noop`), `ReadinessEngine.kt`: ACWR (acute 7, chronic 28, at least 14 days), ported in `src/core/scoring/readiness.ts`.
 - The reference app Strain Coach: the design target only; no the reference app coefficients are used.
+
+## Known behaviour (issues #62 and #75)
+
+The bounds are clamped to [4, 19] on the 0-21 scale, so the server never suggests more than 19, and a target above
+100 % seen in the on-device app is a display of its own scale (see [scoring-contract.md](scoring-contract.md)). A
+person whose 28-day mean strain is low enough that every band's range falls under the floor gets 4-6 each day. That
+is the floor working as specified, not a stuck value; it moves once the person's own strain rises.

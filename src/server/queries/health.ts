@@ -307,6 +307,11 @@ const num = (v: number, dp: number, signed = false) => {
 };
 
 /** Health Monitor `/health/monitor` for `day` (spec §7.8). */
+/** Out of range the good way: higher HRV, lower resting HR or respiratory rate. Never SpO2 or skin temperature. */
+export function isFavourable(key: string, status: string): boolean {
+  return (key === "hrv" && status === "high") || ((key === "restingHr" || key === "resp") && status === "low");
+}
+
 export async function getMonitor(day: string, ctx: QueryCtx, preloaded?: Map<string, DayRow>): Promise<MonitorVM> {
   const today = todayOf(ctx);
   const isToday = day === today;
@@ -329,8 +334,8 @@ export async function getMonitor(day: string, ctx: QueryCtx, preloaded?: Map<str
       const hi = num(range.high, 1, v.signed);
       if (v.key === "spo2" && status === "low" && value < 95) chip = { tone: "warning", text: "Below 95%" };
       else if (status === "in_range") chip = { tone: "optimal", text: v.key === "spo2" ? `Within ${lo} - 100` : `Within ${lo} - ${hi}` };
-      else if (status === "high") chip = { tone: "warning", text: `Elevated, above ${hi}` };
-      else if (status === "low") chip = { tone: "warning", text: `Low, below ${lo}` };
+      else if (status === "high") chip = isFavourable(v.key, status) ? { tone: "optimal", text: `Higher than usual, above ${hi}` } : { tone: "warning", text: `Elevated, above ${hi}` };
+      else if (status === "low") chip = isFavourable(v.key, status) ? { tone: "optimal", text: `Lower than usual, below ${lo}` } : { tone: "warning", text: `Low, below ${lo}` };
     }
     const reason = v.key === "skinTempDev" && row?.metrics?.nightlyTempC != null ? "calibrating" : vitalReason(row, isToday, v.key === "hrv");
     const tags = hm && hm.reason === null && hm.stale.includes(v.key === "restingHr" ? "rhr" : v.key === "skinTempDev" ? "skinTemp" : v.key) ? (["stale_baseline"] as const) : [];
@@ -355,7 +360,9 @@ export async function getMonitor(day: string, ctx: QueryCtx, preloaded?: Map<str
   else if (hm.reason !== null) count = none(nightReason(hm.reason, isToday));
   else {
     const raised = illnessRaised(hm);
-    count = ok({ inRange: hm.inRange, total: 5, outOfRange: hm.flagged, status: raised ? "illness" : hm.flagged ? "out" : "within" });
+    // A better-than-usual vital (high HRV, low resting HR) is outside the range but not a concern (#99).
+    const concerning = hm.vitals.filter((r) => (r.status === "high" || r.status === "low") && !isFavourable(r.key, r.status)).length;
+    count = ok({ inRange: hm.inRange, total: 5, outOfRange: concerning, status: raised ? "illness" : concerning ? "out" : "within" });
   }
   return {
     day,
