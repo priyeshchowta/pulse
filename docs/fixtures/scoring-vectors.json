@@ -1,0 +1,94 @@
+{
+  "recovery": [
+    {
+      "input": {
+        "hrv": 60,
+        "rhr": 55,
+        "sleepPerf": 0.85,
+        "skinTempDev": null
+      },
+      "hrvBaseline": {
+        "mean": 60,
+        "spread": 8
+      },
+      "rhrBaseline": {
+        "mean": 55,
+        "spread": 4
+      },
+      "recovery": 57.932425,
+      "band": "yellow"
+    },
+    {
+      "input": {
+        "hrv": 75,
+        "rhr": 50,
+        "sleepPerf": 0.95,
+        "skinTempDev": 0.2
+      },
+      "hrvBaseline": {
+        "mean": 60,
+        "spread": 8
+      },
+      "rhrBaseline": {
+        "mean": 55,
+        "spread": 4
+      },
+      "recovery": 90.342444,
+      "band": "green"
+    },
+    {
+      "input": {
+        "hrv": 42,
+        "rhr": 62,
+        "sleepPerf": 0.6,
+        "skinTempDev": 0.9
+      },
+      "hrvBaseline": {
+        "mean": 60,
+        "spread": 8
+      },
+      "rhrBaseline": {
+        "mean": 55,
+        "spread": 4
+      },
+      "recovery": 8.196588,
+      "band": "red"
+    },
+    {
+      "input": {
+        "hrv": 60,
+        "rhr": null,
+        "sleepPerf": null,
+        "skinTempDev": null
+      },
+      "hrvBaseline": {
+        "mean": 60,
+        "spread": 8
+      },
+      "rhrBaseline": {
+        "mean": 55,
+        "spread": 4
+      },
+      "recovery": 57.932425,
+      "band": "yellow"
+    },
+    {
+      "input": {
+        "hrv": 33,
+        "rhr": 68,
+        "sleepPerf": 0.94,
+        "skinTempDev": null
+      },
+      "hrvBaseline": {
+        "mean": 60,
+        "spread": 8
+      },
+      "rhrBaseline": {
+        "mean": 55,
+        "spread": 4
+      },
+      "recovery": 4.582968,
+      "band": "red"
+    }
+  ]
+}
