@@ -1,5 +1,6 @@
 // Loading: the daily rows, sessions and exercises both stages fold over, and small shared helpers.
 import { uniqueExercises } from "../exercises";
+import { uniqueSleep } from "../sleepSessions";
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -70,7 +71,7 @@ export async function load(db: Db, { userId, timeZone: tz }: PipelineOptions) {
   const m = dailyMetrics;
   const s = sleepSessions;
   const e = exercisesTable;
-  const [metrics, sessions, exerciseRows, hrSpan] = await Promise.all([
+  const [metrics, sessionRows, exerciseRows, hrSpan] = await Promise.all([
     db
       .select({
         day: m.day, hrvMs: m.hrvMs, rhrBpm: m.rhrBpm, respBpm: m.respBpm, nightlyTempC: m.nightlyTempC, spo2Pct: m.spo2Pct,
@@ -97,6 +98,7 @@ export async function load(db: Db, { userId, timeZone: tz }: PipelineOptions) {
       .orderBy(e.startTs, byteOrder(e.id)) as Promise<Exercise[]>,
     sampleRange(db, "hr", userId),
   ]);
+  const sessions = uniqueSleep(sessionRows);
   const exercises = uniqueExercises(exerciseRows);
   const candidates = [
     ...metrics.map((m) => m.day),

@@ -365,3 +365,10 @@ The spread is in noop's abs-dev units, so σ = 1.253 × spread. The figures are 
 Google exercise IDs remain stored separately so re-fetches, edits and deletions can reconcile against the original source records. Activity queries and both scoring stages use one shared selection rule: records must have the same local day and exact exercise type, last at least five minutes, start and end within 30 seconds of one another, and both record positive distances within 10 metres or 1% of the shorter distance, whichever is larger. The bytewise smallest ID wins, independent of page order. Matching is against retained records, so a chain of near-matches cannot merge activities outside the tolerance.
 
 This also handles previously imported duplicates without deleting data or reimporting history. Old detail links resolve to the retained activity. Scoring version 11 triggers the usual recomputation on the next worker run. Short activities and records without distance stay separate because the available evidence is insufficient to merge them safely. Separate activities that happen to meet every threshold can still be combined; the rule deliberately requires close agreement on both endpoints and distance.
+
+## Two devices worn at once
+
+When two devices (for example a Fitbit and an Amazfit) report the same night, `src/server/sleepSessions.ts`
+collapses sessions that overlap by at least half of the shorter one. The processed, staged record wins, then the
+flagged main sleep, then the longest. Originals stay in `sleep_sessions`. Daily metrics (HRV, resting HR) come from
+Google already merged per day, so there is no per-metric source override yet.
