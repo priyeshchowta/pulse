@@ -274,6 +274,24 @@ describe("google sync", () => {
     expect(await day("2026-10-01")).toMatchObject({ spo2Pct: null, respBpm: 14.2, hrvMs: 41.5 });
   });
 
+  it("a record the database rejects is skipped; the rest of its batch and the job still sync", async () => {
+    const good = (data.sleep[0] as Obj);
+    const poisoned = structuredClone(good) as Obj;
+    (poisoned as { name: string }).name = "users/me/dataTypes/sleep/dataPoints/sleep-poisoned";
+    // Out of range for the integer column: Postgres rejects the row, which used to fail the whole job.
+    (at(poisoned, "sleep.summary") as Obj).minutesAsleep = "99999999999";
+    data.sleep = [...data.sleep, poisoned];
+    const before = data.sleep.length - 1;
+
+    const { source, log } = setup();
+    await source.pull(USER);
+
+    expect((await state("sleep"))?.lastError).toBeNull();
+    expect((await counts()).sleepSessions).toBe(before);
+    expect((await db.select().from(sleepSessions).where(eq(sleepSessions.id, "users/me/dataTypes/sleep/dataPoints/sleep-poisoned"))).length).toBe(0);
+    expect(JSON.stringify(log.error.mock.calls)).toContain("skipped a record the database rejected");
+  });
+
   it("records no paired device, clears it once one is paired, and keeps the last answer on an error or unknown shape", async () => {
     let devices = () => json({});
     const { source, log } = setup({ devices: () => devices() });

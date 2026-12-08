@@ -111,7 +111,7 @@ export function createGoogleSource(deps: SyncDeps): Source {
       const [grant] = await db.select({ userId: oauthTokens.userId }).from(oauthTokens).where(eq(oauthTokens.userId, userId));
       if (!grant) return { changed: false }; // not connected yet
       const client = createGoogleClient({ ...deps, userId }); // one per run: it holds the rate limiter
-      const w = writer(tz, userId);
+      const w = writer(tz, userId, (m) => log.error(m));
       const run = { changed: false };
       const setState = (d: Db, key: string, patch: Partial<typeof syncState.$inferInsert>) =>
         d
@@ -229,7 +229,7 @@ export function createGoogleSource(deps: SyncDeps): Source {
      */
     async pullHeartRate(userId: number) {
       const t = nowS();
-      const w = writer(tz, userId);
+      const w = writer(tz, userId, (m) => log.error(m));
       const last = await w.lastSample(db, "hr");
       const start = Math.max(localMidnight(localDay(t, tz), tz), minute((last ?? 0) - LIVE_OVERLAP_S));
       if (start >= t) return;
@@ -288,11 +288,18 @@ const CHUNK = 1000;
  * (`IS DISTINCT FROM`, so an unchanged re-fetch writes nothing). Rows with the same key: the last wins. Returns the
  * rows actually inserted or updated.
  */
-async function upsert<T extends PgTable>(db: Db, table: T, key: string[], userId: number, input: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
+async function upsert<T extends PgTable>(
+  db: Db,
+  table: T,
+  key: string[],
+  userId: number,
+  input: Record<string, unknown>[],
+  warn: (msg: string, rejected: Record<string, unknown>) => void = (m) => console.error(m),
+): Promise<Record<string, unknown>[]> {
   if (!input.length) return [];
   const cols = getTableColumns(table) as Record<string, PgColumn>;
   const byKey = new Map(input.map((r) => [key.map((k) => String(r[k])).join("\u0000"), r]));
-  const rows = [...byKey.values()].map((r) => ({ ...r, userId }));
+  const rows: Record<string, unknown>[] = [...byKey.values()].map((r) => ({ ...r, userId }));
   const names = [...new Set(rows.flatMap(Object.keys))].filter((k) => k !== "userId" && !key.includes(k));
   // Column names come from the schema, never from input.
   const q = (k: string) => `"${cols[k].name}"`;
@@ -302,17 +309,40 @@ async function upsert<T extends PgTable>(db: Db, table: T, key: string[], userId
   const target = [cols.userId, ...key.map((k) => cols[k])];
   const returned = Object.fromEntries(key.map((k) => [k, cols[k]]));
   const out: Record<string, unknown>[] = [];
-  for (let i = 0; i < rows.length; i += CHUNK) {
-    const ins = db.insert(table).values(rows.slice(i, i + CHUNK) as never);
-    const res = names.length
+  const write = async (d: Db, chunk: typeof rows) => {
+    const ins = d.insert(table).values(chunk as never);
+    return (names.length
       ? await ins.onConflictDoUpdate({ target, set: set as never, setWhere: differs }).returning(returned)
-      : await ins.onConflictDoNothing().returning(returned);
-    out.push(...(res as Record<string, unknown>[]));
+      : await ins.onConflictDoNothing().returning(returned)) as Record<string, unknown>[];
+  };
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    try {
+      // A savepoint, so a rejected chunk does not poison the enclosing transaction.
+      out.push(...(await db.transaction((tx) => write(tx as unknown as Db, chunk))));
+    } catch (err) {
+      // One row the database rejects (a value out of range) must not drop the rest of its chunk: retry row by row.
+      if (chunk.length === 1) throw err;
+      for (const r of chunk) {
+        try {
+          out.push(...(await db.transaction((tx) => write(tx as unknown as Db, [r]))));
+        } catch {
+          warn(`[sync] ${getTableName(table)}: skipped a record the database rejected (${key.map((k) => `${k}=${String(r[k])}`).join(", ")})`, r);
+        }
+      }
+    }
   }
   return out;
 }
 
-function writer(tz: string, userId: number) {
+function writer(tz: string, userId: number, warn: (msg: string) => void = console.error) {
+  /** Ids of rows the database rejected, so their dependants (sleep segments) are not written against a missing parent. */
+  const rejected = new Set<string>();
+  const up = (db: Db, table: PgTable, key: string[], uid: number, input: Record<string, unknown>[]) =>
+    upsert(db, table, key, uid, input, (msg, r) => {
+      rejected.add(String(r.id));
+      warn(msg);
+    });
   // Local midnight sits on a UTC quarter hour in every zone, so one lookup per 15 minutes is exact.
   const days = new Map<number, string>();
   const dayOf = (ts: number) => {
@@ -322,7 +352,7 @@ function writer(tz: string, userId: number) {
 
   /** Upserts nightly and daily rows; a changed day is marked dirty (stage 2 replays from the first dirty day). */
   const dailyRows = async (db: Db, rows: DailyRow[], dirty: Set<string>) => {
-    const written = await upsert(db, dailyMetrics, ["day"], userId, rows.map((r) => ({ ...r, source: "google" })));
+    const written = await up(db, dailyMetrics, ["day"], userId, rows.map((r) => ({ ...r, source: "google" })));
     for (const r of written) dirty.add(r.day as string);
     return written.length > 0;
   };
@@ -374,15 +404,15 @@ function writer(tz: string, userId: number) {
         break;
       // Extras and records feed no score, so they never set `changed` (no recompute for them).
       case "extra":
-        await upsert(db, dailyValues, ["day", "key"], userId, mapExtra(job.type, points));
+        await up(db, dailyValues, ["day", "key"], userId, mapExtra(job.type, points));
         break;
       case "records":
-        await upsert(db, healthRecords, ["id"], userId, mapRecords(job.type, points, tz));
+        await up(db, healthRecords, ["id"], userId, mapRecords(job.type, points, tz));
         break;
       case "height": {
         // Pulse Age's lean-mass term reads it when the profile has no height, so a new value rescores.
         const h = mapHeight(points);
-        if (h) changed = (await upsert(db, dailyValues, ["day", "key"], userId, [{ day: "latest", key: "height_cm", value: h.cm }])).length > 0;
+        if (h) changed = (await up(db, dailyValues, ["day", "key"], userId, [{ day: "latest", key: "height_cm", value: h.cm }])).length > 0;
         break;
       }
       case "hr":
@@ -397,16 +427,18 @@ function writer(tz: string, userId: number) {
       // Sessions feed stage 1 too (session resting HR, per-activity strain), so a changed one marks its day.
       case "sleep": {
         const { sessions, segments: segs } = mapSleep(points, tz);
-        const written = new Set((await upsert(db, sleepSessions, ["id"], userId, sessions)).map((r) => r.id as string));
-        const resegmented = await segments(db, sessions.map((s) => s.id), segs);
-        for (const s of sessions) if (written.has(s.id) || resegmented.has(s.id)) dirty.add(s.day);
+        rejected.clear();
+        const written = new Set((await up(db, sleepSessions, ["id"], userId, sessions)).map((r) => r.id as string));
+        const stored = sessions.filter((s) => !rejected.has(s.id));
+        const resegmented = await segments(db, stored.map((s) => s.id), segs.filter((g) => !rejected.has(g.sessionId)));
+        for (const s of stored) if (written.has(s.id) || resegmented.has(s.id)) dirty.add(s.day);
         // Only when every point was readable: a shape change must not read as "all deleted".
         if (sessions.length === points.length) for (const d of await prune(db, sleepSessions, sleepSessions.endTs, win, sessions)) dirty.add(d);
         break;
       }
       case "exercise": {
         const rows = mapExercises(points, tz);
-        const written = new Set((await upsert(db, exercises, ["id"], userId, rows)).map((r) => r.id as string));
+        const written = new Set((await up(db, exercises, ["id"], userId, rows)).map((r) => r.id as string));
         for (const e of rows) if (written.has(e.id)) dirty.add(e.day);
         // The filter is on civil start time, which is start_ts in this zone.
         if (rows.length === points.length) for (const d of await prune(db, exercises, exercises.startTs, win, rows)) dirty.add(d);
